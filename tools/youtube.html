@@ -1,66 +1,457 @@
 <!DOCTYPE html>
-<html>
+<html lang="es">
 <head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Insertar vídeo de YouTube</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #111; color: #eee;
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+    padding: .6rem 1rem; background: #1c1c1c; border-bottom: 1px solid #333;
+  }
+  header h1 { font-size: 1rem; margin: 0 .25rem 0 0; font-weight: 600; white-space: nowrap; }
+  #urlVideo {
+    flex: 1 1 22rem; min-width: 12rem;
+    padding: .45rem .6rem; font-size: 1rem;
+    border: 1px solid #444; border-radius: 6px; background: #000; color: #eee;
+  }
+  button, .boton, summary {
+    padding: .45rem .8rem; font-size: .95rem; border-radius: 6px;
+    border: 1px solid #444; background: #2a2a2a; color: #eee; cursor: pointer;
+    text-decoration: none; white-space: nowrap; font-family: inherit;
+  }
+  button:hover, .boton:hover, summary:hover { background: #383838; }
+  #botonPlay { background: #c4302b; border-color: #c4302b; color: #fff; min-width: 3rem; }
+  #botonPlay:hover { background: #e0443d; }
+  .marcador { border-style: dashed; cursor: grab; }
+
+  /* Panel desplegable "Bookmark" */
+  #panel { position: relative; }
+  #panel summary { list-style: none; user-select: none; }
+  #panel summary::-webkit-details-marker { display: none; }
+  #panel summary, #botonPantalla { font-size: 1.1rem; line-height: 1.2; padding: .3rem .6rem; }
+  #panel[open] summary { background: #383838; }
+  .contenidoPanel {
+    position: absolute; right: 0; top: calc(100% + .4rem); z-index: 10;
+    width: min(30rem, 90vw); padding: 1rem;
+    background: #1c1c1c; border: 1px solid #444; border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.6);
+    display: flex; flex-direction: column; gap: .6rem;
+  }
+  .contenidoPanel small { color: #999; line-height: 1.4; }
+  .contenidoPanel label { font-size: .9rem; }
+  .filaMarcador { display: flex; align-items: center; gap: .6rem; }
+  #listaUrls {
+    width: 100%; min-height: 10rem; resize: vertical;
+    padding: .5rem; font-size: .9rem; font-family: ui-monospace, Consolas, monospace;
+    border: 1px solid #444; border-radius: 6px; background: #000; color: #eee;
+  }
+  .navLista { display: flex; align-items: center; gap: .5rem; }
+  #posicion { min-width: 4rem; text-align: center; color: #ccc; }
+  kbd {
+    background: #2a2a2a; border: 1px solid #555; border-radius: 4px;
+    padding: 0 .3rem; font-family: inherit; font-size: .85em;
+  }
+
+  main {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    padding: 1rem; min-height: 0;
+  }
+  #contenedorVideo {
+    width: min(100%, calc((100vh - 6rem) * 16 / 9));
+    aspect-ratio: 16 / 9;
+  }
+  #contenedorVideo iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+  #mensaje { color: #aaa; text-align: center; max-width: 40rem; line-height: 1.5; }
+  #mensaje.error { color: #ff8a80; }
+  #mensaje code { background: #222; padding: .1rem .3rem; border-radius: 4px; }
+</style>
 </head>
 <body>
 
-<h1>Insertar vídeo de YouTube</h1>
+<header>
+  <h1>Video:</h1>
+  <input type="text" id="urlVideo" placeholder="Pega aquí la URL del vídeo de YouTube" autocomplete="off" autofocus>
+  <button id="botonPlay" type="button" title="Reproducir">▶</button>
+  <button class="botonAnterior" type="button" title="Vídeo anterior de la lista (Alt+↑)">▲</button>
+  <button class="botonSiguiente" type="button" title="Vídeo siguiente de la lista (Alt+↓)">▼</button>
+  <button id="botonPantalla" type="button" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
 
-<p>Pega la URL del vídeo de YouTube aquí:</p>
+  <details id="panel">
+    <summary title="Ajustes" aria-label="Ajustes">⚙</summary>
+    <div class="contenidoPanel">
+      <div class="filaMarcador">
+        <a id="marcador" class="boton marcador" href="#" title="Arrastra este botón a la barra de marcadores">▶ Ver en clase</a>
+        <small>Arrástralo a la barra de marcadores. En YouTube, púlsalo y el vídeo se abrirá aquí.</small>
+      </div>
 
-<input type="text" id="urlVideo" size="50" >
+      <div>
+        <a id="enlaceYouTube" class="boton" href="https://www.youtube.com/" target="_blank" rel="noopener">↗ Ver en YouTube</a>
+      </div>
 
-<div id="contenedorVideo">
+      <label for="listaUrls">Lista de vídeos (una URL por línea):</label>
+      <textarea id="listaUrls" spellcheck="false"
+        placeholder="https://youtu.be/...&#10;https://www.youtube.com/watch?v=...&#10;Tema 3 https://youtu.be/..."></textarea>
+
+      <div class="navLista">
+        <button class="botonAnterior" type="button" title="Vídeo anterior (Alt+↑)">▲</button>
+        <span id="posicion">– / 0</span>
+        <button class="botonSiguiente" type="button" title="Vídeo siguiente (Alt+↓)">▼</button>
+      </div>
+      <small>Atajos: <kbd>Alt</kbd>+<kbd>↓</kbd> siguiente · <kbd>Alt</kbd>+<kbd>↑</kbd> anterior.
+        Funcionan con el panel cerrado. La lista se guarda en este navegador.</small>
+    </div>
+  </details>
+</header>
+
+<main>
+  <div id="mensaje">
+    Pega la URL de un vídeo de YouTube arriba y pulsa <code>▶</code>.<br><br>
+    En <code>⚙</code> tienes el marcador <code>▶ Ver en clase</code> para abrir aquí
+    el vídeo que estés viendo en YouTube, y una lista para preparar los vídeos de la clase.
   </div>
+  <div id="contenedorVideo" hidden></div>
+</main>
 
 <script>
+// Dirección pública de esta página. Se usa para el marcador cuando la página
+// se abre como archivo local (file://) en vez de desde la web.
+const PAGINA_PUBLICA = "https://www.nicolasserrano.com/CS/tools/youtube.html";
+
 const campoUrl = document.getElementById("urlVideo");
 const contenedorVideo = document.getElementById("contenedorVideo");
+const mensaje = document.getElementById("mensaje");
+const enlaceYouTube = document.getElementById("enlaceYouTube");
+const panel = document.getElementById("panel");
+const listaUrls = document.getElementById("listaUrls");
+const posicion = document.getElementById("posicion");
 
-campoUrl.addEventListener("paste", function(evento) {
-  const urlVideo = evento.clipboardData.getData("text");
-  const idVideo = obtenerIdVideo(urlVideo);
+const desdeWeb = location.protocol.startsWith("http");
+let videoActual = null;   // el vídeo que hay ahora en el reproductor
 
-  if (idVideo) {
-    const iframe = document.createElement("iframe");
-    iframe.width = "560";
-    iframe.height = "315";
-    iframe.src = `https://www.youtube.com/embed/${idVideo}`;
-    iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
-    iframe.allowFullscreen = true;
+// --- Analizar la URL -------------------------------------------------------
 
-    contenedorVideo.innerHTML = ""; // Limpiar el contenedor antes de insertar el nuevo iframe
-    contenedorVideo.appendChild(iframe);
+// Convierte "90", "90s", "1m30s" o "1h2m3s" en segundos.
+function segundos(t) {
+  if (!t) return 0;
+  if (/^\d+$/.test(t)) return Number(t);
+  const m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+  return m ? (Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0)) : 0;
+}
+
+// Devuelve { id, inicio, lista } o null si no es un vídeo de YouTube.
+function analizarUrl(texto) {
+  texto = (texto || "").trim();
+  if (!texto) return null;
+
+  // Solo el identificador del vídeo (11 caracteres)
+  if (/^[\w-]{11}$/.test(texto)) return { id: texto, inicio: 0, lista: null };
+
+  let u;
+  try {
+    u = new URL(/^https?:\/\//i.test(texto) ? texto : "https://" + texto);
+  } catch (e) {
+    return null;
+  }
+
+  const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
+  let id = null;
+
+  if (host === "youtu.be") {
+    id = u.pathname.split("/")[1];
+  } else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    id = u.searchParams.get("v");
+    if (!id) {
+      const m = u.pathname.match(/^\/(?:shorts|live|embed|v)\/([\w-]{11})/);
+      if (m) id = m[1];
+    }
   } else {
-    contenedorVideo.innerHTML = "<p>URL de YouTube no válida.</p>";
+    return null;
+  }
+
+  const lista = u.searchParams.get("list");
+  const inicio = segundos(u.searchParams.get("t") || u.searchParams.get("start"));
+
+  if (id && /^[\w-]{11}$/.test(id)) return { id, inicio, lista };
+  if (lista) return { id: null, inicio: 0, lista };  // solo una lista de reproducción
+  return null;
+}
+
+function mismoVideo(a, b) {
+  return !!a && !!b && a.id === b.id && a.lista === b.lista && a.inicio === b.inicio;
+}
+
+// --- Direcciones -----------------------------------------------------------
+
+function urlInsercion(v, autoplay) {
+  const p = new URLSearchParams({ rel: "0", enablejsapi: "1" });
+  if (desdeWeb) p.set("origin", location.origin);
+  if (v.inicio) p.set("start", v.inicio);
+  if (autoplay) p.set("autoplay", "1");
+  if (v.lista) p.set("list", v.lista);
+  const ruta = v.id ? v.id : "videoseries";
+  return `https://www.youtube-nocookie.com/embed/${ruta}?${p}`;
+}
+
+function urlCorta(v) {
+  return v.id
+    ? `https://youtu.be/${v.id}` + (v.inicio ? `?t=${v.inicio}` : "")
+    : `https://www.youtube.com/playlist?list=${v.lista}`;
+}
+
+function urlYouTube(v) {
+  if (!v) return "https://www.youtube.com/";
+  if (!v.id) return `https://www.youtube.com/playlist?list=${v.lista}`;
+  const p = new URLSearchParams({ v: v.id });
+  if (v.lista) p.set("list", v.lista);
+  if (v.inicio) p.set("t", v.inicio + "s");
+  return `https://www.youtube.com/watch?${p}`;
+}
+
+function actualizarEnlaceYouTube() {
+  enlaceYouTube.href = urlYouTube(analizarUrl(campoUrl.value));
+}
+
+// --- Mostrar el vídeo ------------------------------------------------------
+
+function mostrarError(texto) {
+  videoActual = null;
+  estadoReproductor = -1;
+  actualizarBotonPlay();
+  contenedorVideo.hidden = true;
+  contenedorVideo.innerHTML = "";
+  mensaje.hidden = false;
+  mensaje.className = "error";
+  mensaje.textContent = texto;
+}
+
+// YouTube no permite insertar vídeos en páginas abiertas como archivo local
+// (da "Error 153"), así que se ofrece abrir la versión web de esta página.
+function avisoArchivoLocal(v) {
+  videoActual = null;
+  estadoReproductor = -1;
+  actualizarBotonPlay();
+  contenedorVideo.hidden = true;
+  contenedorVideo.innerHTML = "";
+  mensaje.hidden = false;
+  mensaje.className = "";
+  mensaje.innerHTML =
+    "YouTube no permite reproducir vídeos insertados en una página abierta como archivo " +
+    "de tu ordenador (da el <em>Error 153</em>).<br>Ábrela desde la web:<br><br>";
+  const web = document.createElement("a");
+  web.className = "boton";
+  web.href = PAGINA_PUBLICA + "?" + encodeURIComponent(urlCorta(v));
+  web.textContent = "▶ Abrir este vídeo en la versión web";
+  mensaje.appendChild(web);
+}
+
+function cargar(texto, autoplay) {
+  const v = analizarUrl(texto);
+  if (!v) {
+    mostrarError("URL de YouTube no válida.");
+    return;
+  }
+
+  campoUrl.value = urlCorta(v);
+  actualizarEnlaceYouTube();
+
+  if (!desdeWeb) {
+    avisoArchivoLocal(v);
+    return;
+  }
+
+  const iframe = document.createElement("iframe");
+  iframe.src = urlInsercion(v, autoplay);
+  iframe.title = "Vídeo de YouTube";
+  iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen";
+  iframe.referrerPolicy = "strict-origin-when-cross-origin";
+  iframe.allowFullscreen = true;
+  iframe.addEventListener("load", escucharReproductor);
+  estadoReproductor = -1;
+  actualizarBotonPlay();
+
+  contenedorVideo.innerHTML = "";
+  contenedorVideo.appendChild(iframe);
+  contenedorVideo.hidden = false;
+  mensaje.hidden = true;
+  videoActual = v;
+
+  // Deja en la barra de direcciones un enlace que se puede guardar o compartir
+  history.replaceState(null, "", "?" + urlCorta(v));
+}
+
+// --- Play / pausa ----------------------------------------------------------
+// El reproductor de YouTube avisa por postMessage de su estado
+// (1 = reproduciendo, 2 = en pausa, 3 = cargando, 0 = terminado...).
+
+const botonPlay = document.getElementById("botonPlay");
+let estadoReproductor = -1;
+
+function enMarcha() {
+  return estadoReproductor === 1 || estadoReproductor === 3;
+}
+
+function actualizarBotonPlay() {
+  botonPlay.textContent = enMarcha() ? "❚❚" : "▶";
+  botonPlay.title = enMarcha() ? "Pausa" : "Reproducir";
+}
+
+function enviarAlReproductor(mensajeJson) {
+  const iframe = contenedorVideo.querySelector("iframe");
+  if (iframe) iframe.contentWindow.postMessage(JSON.stringify(mensajeJson), "*");
+}
+
+// Pide al reproductor que empiece a enviar su estado
+function escucharReproductor() {
+  enviarAlReproductor({ event: "listening", id: 1, channel: "widget" });
+  enviarAlReproductor({ event: "command", func: "addEventListener", args: ["onStateChange"], id: 1, channel: "widget" });
+}
+
+window.addEventListener("message", (e) => {
+  if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
+  const iframe = contenedorVideo.querySelector("iframe");
+  if (!iframe || e.source !== iframe.contentWindow) return;
+  let datos;
+  try { datos = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch (err) { return; }
+  if (!datos) return;
+  let estado;
+  if (datos.event === "onStateChange") estado = datos.info;
+  else if ((datos.event === "infoDelivery" || datos.event === "initialDelivery") && datos.info)
+    estado = datos.info.playerState;
+  if (typeof estado === "number" && estado !== estadoReproductor) {
+    estadoReproductor = estado;
+    actualizarBotonPlay();
   }
 });
 
-function obtenerIdVideo(url) {
-  if (url.includes('youtu.be/') || url.includes('youtube.com/')) {
-    // Obtiene la parte de la URL después de 'youtu.be/'
-    var afterYoutuBe;
-    if (url.includes('youtu.be/')) {
-      afterYoutuBe = url.split('youtu.be/')[1];
-    } else {
-      afterYoutuBe = url.split('youtube.com/')[1];
-    }
-    // Si hay parámetros (como '?si=...'), extrae solo el ID del video
-    // que es la parte antes del primer '?'
-    if (afterYoutuBe.includes('?')) {
-      return afterYoutuBe.split('?')[0];
-    } else {
-      // Si no hay parámetros, toda la parte después de 'youtu.be/' es el ID
-      return afterYoutuBe;
-    }
+// Botón ▶ / ❚❚: si el vídeo de la caja ya está cargado, lo pone en marcha
+// o lo pausa sin recargarlo; si no, lo carga y empieza a reproducirse.
+function reproducir() {
+  const v = analizarUrl(campoUrl.value);
+  const iframe = contenedorVideo.querySelector("iframe");
+  if (iframe && mismoVideo(v, videoActual)) {
+    const accion = enMarcha() ? "pauseVideo" : "playVideo";
+    enviarAlReproductor({ event: "command", func: accion, args: [], id: 1, channel: "widget" });
   } else {
-    const regex = /[?&]v=([a-zA-Z0-9_-]{11})/;
-    const match = url.match(regex);
-    return match ? match[1] : null;
+    cargar(campoUrl.value, true);
   }
 }
 
+// --- Lista de vídeos -------------------------------------------------------
+
+const CLAVE_LISTA = "youtubeClase.lista";
+const CLAVE_INDICE = "youtubeClase.indice";
+let indiceLista = -1;
+
+function entradasLista() {
+  return listaUrls.value.split(/\r?\n/).map(l => l.trim()).filter(l => l);
+}
+
+// Cada línea puede llevar texto además de la URL ("Tema 3 https://...").
+function urlDeLinea(linea) {
+  const m = linea.match(/https?:\/\/\S+/);
+  return m ? m[0] : linea;
+}
+
+function actualizarPosicion() {
+  const n = entradasLista().length;
+  if (indiceLista >= n) indiceLista = n - 1;
+  posicion.textContent = (indiceLista >= 0 ? indiceLista + 1 : "–") + " / " + n;
+}
+
+function guardarLista() {
+  try {
+    localStorage.setItem(CLAVE_LISTA, listaUrls.value);
+    localStorage.setItem(CLAVE_INDICE, String(indiceLista));
+  } catch (e) { /* sin almacenamiento: no se guarda */ }
+}
+
+function irA(paso) {
+  const entradas = entradasLista();
+  if (!entradas.length) {
+    panel.open = true;
+    listaUrls.focus();
+    return;
+  }
+  let nuevo;
+  if (indiceLista < 0) nuevo = paso > 0 ? 0 : entradas.length - 1;
+  else nuevo = Math.min(entradas.length - 1, Math.max(0, indiceLista + paso));
+  if (nuevo === indiceLista) return;   // ya estamos en el primero o el último
+
+  indiceLista = nuevo;
+  actualizarPosicion();
+  guardarLista();
+  cargar(urlDeLinea(entradas[indiceLista]), false);
+}
+
+try {
+  listaUrls.value = localStorage.getItem(CLAVE_LISTA) || "";
+  indiceLista = Number(localStorage.getItem(CLAVE_INDICE) ?? -1);
+  if (!Number.isInteger(indiceLista)) indiceLista = -1;
+} catch (e) { /* sin almacenamiento */ }
+actualizarPosicion();
+
+listaUrls.addEventListener("input", () => { actualizarPosicion(); guardarLista(); });
+document.querySelectorAll(".botonAnterior").forEach(b => b.addEventListener("click", () => irA(-1)));
+document.querySelectorAll(".botonSiguiente").forEach(b => b.addEventListener("click", () => irA(1)));
+
+// Atajos: Alt+↓ siguiente, Alt+↑ anterior
+document.addEventListener("keydown", (e) => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); irA(1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); irA(-1); }
+});
+
+// Cerrar el panel al pulsar fuera de él
+document.addEventListener("click", (e) => {
+  if (panel.open && !panel.contains(e.target)) panel.open = false;
+});
+
+// --- Eventos ---------------------------------------------------------------
+
+campoUrl.addEventListener("paste", (e) => {
+  e.preventDefault();
+  cargar(e.clipboardData.getData("text"), false);
+});
+campoUrl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") cargar(campoUrl.value, false);
+});
+campoUrl.addEventListener("input", actualizarEnlaceYouTube);
+document.getElementById("botonPlay").addEventListener("click", reproducir);
+
+document.getElementById("botonPantalla").addEventListener("click", () => {
+  const iframe = contenedorVideo.querySelector("iframe");
+  if (iframe && iframe.requestFullscreen) iframe.requestFullscreen();
+});
+
+// Marcador: abre esta página con la URL del vídeo que se está viendo
+const base = desdeWeb ? location.origin + location.pathname : PAGINA_PUBLICA;
+const enlaceMarcador = document.getElementById("marcador");
+enlaceMarcador.href = `javascript:location.href='${base}?'+encodeURIComponent(location.href)`;
+enlaceMarcador.addEventListener("click", (e) => {
+  e.preventDefault();
+  alert("Arrastra este botón a la barra de marcadores del navegador.\n\n" +
+        "Después, cuando estés viendo un vídeo en YouTube, pulsa el marcador y se abrirá en esta página.");
+});
+
+// URL recibida en la dirección de la página: youtube.html?https://youtu.be/...
+// (también vale ?url=... o ?v=...)
+(function leerParametro() {
+  let q = location.search.slice(1);
+  if (!q) return;
+  if (/^v=/.test(q)) q = "https://www.youtube.com/watch?" + q;
+  q = q.replace(/^url=/, "");
+  try { q = decodeURIComponent(q); } catch (e) { /* se usa tal cual */ }
+  cargar(q, true);
+})();
 </script>
 
 </body>
